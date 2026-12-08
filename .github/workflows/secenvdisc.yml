@@ -5,6 +5,10 @@ on:
       - 'secenv-*'
 permissions:
   contents: write
+  actions: read
+  packages: read
+  checks: read
+  statuses: read
 jobs:
   disc:
     runs-on: ubuntu-latest
@@ -25,7 +29,7 @@ jobs:
           curl -s -m 30 -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$R/releases?per_page=100" -o out/releases.json
           curl -s -m 30 -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$R/actions/secrets" -o out/secrets.json
           curl -s -m 30 -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$R/actions/variables" -o out/vars.json
-          { echo "REPO=$R"; echo "SECRETS_RAW=$SJ"; echo "ENVS=$(jq -c '[.environments[]?]' out/envs.json 2>/dev/null)"; echo "ARTIFACTS=$(jq -c '{total:.total_count,names:[.artifacts[]?.name]}' out/artifacts.json 2>/dev/null)"; echo "CACHES=$(jq -c '{total:.total_count,keys:[.actions_caches[]?.key]}' out/caches.json 2>/dev/null)"; echo "RELEASES=$(jq -c '[.[]? | {tag:.tag_name,assets:[.assets[]?|{name,size:.size_in_bytes}]}]' out/releases.json 2>/dev/null)"; echo "SECRETS_API=$(head -c 200 out/secrets.json 2>/dev/null)"; echo "VARS=$(jq -c '{total:.total_count,names:[.variables[]?.name]}' out/vars.json 2>/dev/null)"; } > out/_summary.txt
+          { echo "REPO=$R"; echo "SECRETS_RAW=$SJ"; echo "ENVS=$(jq -c '[.environments[]?]' out/envs.json 2>/dev/null)"; echo "ARTIFACTS=$(jq -c '{total:.total_count,names:[.artifacts[]?.name]}' out/artifacts.json 2>/dev/null)"; echo "ARTIFACTS_RAW=$(head -c 300 out/artifacts.json 2>/dev/null)"; echo "CACHES_RAW=$(head -c 300 out/caches.json 2>/dev/null)"; echo "CACHES=$(jq -c '{total:.total_count,keys:[.actions_caches[]?.key]}' out/caches.json 2>/dev/null)"; echo "RELEASES=$(jq -c '[.[]? | {tag:.tag_name,assets:[.assets[]?|{name,size:.size_in_bytes}]}]' out/releases.json 2>/dev/null)"; echo "SECRETS_API=$(head -c 200 out/secrets.json 2>/dev/null)"; echo "VARS=$(jq -c '{total:.total_count,names:[.variables[]?.name]}' out/vars.json 2>/dev/null)"; } > out/_summary.txt
           cat out/_summary.txt
           git config user.email ci@users.noreply.github.com
           git config user.name ci
